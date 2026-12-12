@@ -9,7 +9,7 @@ import type { PublicState } from '../../shared/protocol.ts';
 import type { Element, JogoEvent } from './jogo';
 import type { SurfEvent } from './surf';
 import type { Intent } from '../input/intent';
-import type { Dev } from '../duel/help';
+import { DANCE_KEYS, type Dev } from '../duel/help';
 import {
   ELEMENT_EMBLEMS,
   ELEMENT_HEX,
@@ -244,6 +244,7 @@ const CSS = HUD_KIT_CSS + `
 
 @media (max-width: 700px) {
   .dhud-twin { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); left: auto; width: min(304px, calc(100vw - 68px)); }
+  .dhud-meta { padding: 3px 6px; gap: 5px; font-size: 9.5px; letter-spacing: .025em; }
   .dhud-plate { grid-template-columns: 30px minmax(0, 1fr) 42px minmax(0, 1fr) 30px; padding: 5px 6px; gap: 4px; }
   .dhud-med { width: 28px; height: 28px; }
   .dhud-med .eb-kit-glyph { width: 17px; height: 17px; }
@@ -251,6 +252,10 @@ const CSS = HUD_KIT_CSS + `
   .dhud-ribbon { top: calc(96px + env(safe-area-inset-top, 0px)); padding: 6px 12px; }
   .dhud-rib-main { font-size: 13px; }
   .eb-kit-flourish { width: 22px; height: 12px; }
+}
+@media (max-width: 380px) {
+  .dhud-rings, .dhud-el-l, .dhud-el-r { display: none; }
+  .dhud-side.right .dhud-names { justify-content: flex-end; }
 }
 `;
 
@@ -287,9 +292,16 @@ export interface DanceHudFrame {
   score?: number;
   combo?: number;
   rings?: number;
+  chain?: number;
+  surge?: boolean;
   surfEvents?: readonly SurfEvent[];
   dev?: Dev;
   tutorialActive?: boolean;
+}
+
+// Updating textContent replaces a DOM node even when the string is unchanged.
+function label(node: HTMLElement | null, text: string) {
+  if (node && node.textContent !== text) node.textContent = text;
 }
 
 export class DanceHud {
@@ -314,6 +326,7 @@ export class DanceHud {
   private callT = 0;
   private lastElL = '';
   private lastElR = '';
+  private lastScore = NaN;
 
   constructor() {
     if (typeof document === 'undefined') return;
@@ -426,44 +439,34 @@ export class DanceHud {
     if (this.fillL) this.fillL.style.width = `${flowMe}%`;
     if (this.fillR) this.fillR.style.width = `${flowOther}%`;
     if (this.nexusFill) this.nexusFill.style.height = `${harmony}%`;
-    if (this.pctEl) this.pctEl.textContent = fusing ? '∞' : `${harmony}%`;
+    label(this.pctEl, fusing ? '∞' : `${harmony}%`);
     this.nexus?.classList.toggle('ready', mergeReady || fusing);
 
     const score = o.score ?? st?.axe ?? 0;
     const combo = o.combo ?? Math.max(1, st?.streak ?? 1);
     const rings = o.rings ?? 0;
-    if (this.scoreEl) this.scoreEl.textContent = Math.round(score).toLocaleString();
-    if (this.comboEl) {
-      this.comboEl.textContent = `×${combo}`;
-      this.comboEl.classList.toggle('hot', combo >= 2);
+    if (this.scoreEl && this.lastScore !== score) {
+      this.lastScore = score;
+      label(this.scoreEl, Math.round(score).toLocaleString());
     }
-    if (this.ringsEl) {
-      this.ringsEl.hidden = !o.surfMode;
-      this.ringsEl.textContent = `${rings} ${rings === 1 ? 'RING' : 'RINGS'}`;
-    }
-    if (this.statusEl) {
-      if (fusing) {
-        this.statusEl.textContent = 'TWIN-HELIX FUSION!';
-        this.statusEl.classList.add('glow');
-      } else if (mergeReady) {
-        this.statusEl.textContent = 'HOLD F · FUSE!';
-        this.statusEl.classList.add('glow');
-      } else if (inForm) {
-        this.statusEl.textContent = `${myEl.toUpperCase()} FORM`;
-        this.statusEl.classList.add('glow');
-      } else if (formReady) {
-        this.statusEl.textContent = 'E · FORM READY';
-        this.statusEl.classList.add('glow');
-      } else {
-        this.statusEl.textContent = o.surfMode ? 'FLOW RUN' : `FLOW ${flowMe}%`;
-        this.statusEl.classList.remove('glow');
-      }
-    }
+    label(this.comboEl, `×${combo}`);
+    this.comboEl?.classList.toggle('hot', combo >= 2);
+    if (this.ringsEl && this.ringsEl.hidden === !!o.surfMode) this.ringsEl.hidden = !o.surfMode;
+    label(this.ringsEl, `${rings} ${rings === 1 ? 'RING' : 'RINGS'}`);
+    const key = DANCE_KEYS[o.dev ?? 'solo'];
+    const charge = o.charge ?? 0;
+    const launch = o.chain != null && !o.airborne && charge >= 0.33;
+    const status = fusing ? 'TWIN-HELIX FUSION' : launch ? `${key.jump} · ${charge >= 0.66 ? 'Corkscrew' : 'Backflip'}`
+      : o.surge ? 'TWIN SURGE' : o.chain != null && o.chain > 0 ? `SURGE ${o.chain}/3`
+      : mergeReady ? `${key.merge} · Fuse` : inForm ? `${myEl.toUpperCase()} FORM`
+      : formReady ? `${key.form} · Form` : o.surfMode ? 'FLOW RUN' : `FLOW ${flowMe}%`;
+    label(this.statusEl, status);
+    this.statusEl?.classList.toggle('glow', !!(launch || o.surge || fusing || mergeReady || inForm || formReady));
 
     // update Living Reactive Action Dock tiles & radial Charge+Beat Dial
     if (this.dock) {
       const mv = o.activeMove ?? '';
-      const carving = Math.abs(o.bank ?? 0) > 0.24 || (o.carveSlide ?? 0) > 0.2 || Math.abs(o.intent?.moveX ?? 0) > 0.25;
+      const carving = Math.abs(o.bank ?? 0) > 0.24 || (o.carveSlide ?? 0) > 0.2 || Math.abs(o.intent?.moveX || o.intent?.runX || 0) > 0.25;
       const flipping = o.chargeAction === 'jump' || mv === 'somersault' || mv === 'backflip' || mv === 'corkscrew' || !!o.airborne;
       const spinning = o.chargeAction === 'spin' || mv === 'spin' || mv === 'cyclone' || mv === 'au' || mv === 'pirueta';
       const morphing = o.chargeAction === 'morph' || mv === 'hydro-slip' || mv === 'ember-surge' || (o.dissolve ?? 0) > 0.14;

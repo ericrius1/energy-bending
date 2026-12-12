@@ -3,7 +3,7 @@
 // all, so adding one never touches this file. Read the frame's order in engine/frame.ts (STAGES, PHASES) and the
 // whole of it, item by item, in `bend.stats().frame`.
 import { createKit, WebGPUUnavailable, SerialCompiler, type Kit } from '@ericrius1/weft';
-import { loadMotion, type Motion } from './skeleton/clips';
+import { loadMotion } from './skeleton/clips';
 import { checkRig } from './skeleton/rig';
 import { FrameBuilder, type FrameCtx } from './engine/frame';
 import { makeView, type ViewCtx } from './engine/views';
@@ -65,15 +65,17 @@ try {
 }
 // the device's class (desktop, laptop, phone: engine/perf.ts BUDGETS), from the browser and a probe of up to 2 s, or
 // ?class=; `coarse` is what kinds and worlds read of it today
-const device = await chooseClass(kit, query, { film: FILM, fresh: query.get('perfgroup') === '0' });
+// Fetch the two motion banks while the first visit is measuring the GPU.
+const travelling = loadMotion(base, 'travel').catch(() => null);
+const [device, motion] = await Promise.all([
+  chooseClass(kit, query, { film: FILM, fresh: query.get('perfgroup') === '0' }),
+  loadMotion(base),
+]);
 const coarse = device.coarse;
 // WebKit's shader compiler can stop servicing frames if hundreds of pipelines arrive together.
 const compiler = kit.compiler;
 if (device.webkit) kit.compiler = new SerialCompiler(kit);
-const motion: Motion = await loadMotion(base);
 motion.skeletons.forEach(checkRig);
-// the travelling dances (for locomotion), fetched behind the rest
-const travelling = loadMotion(base, 'travel').catch(() => null);
 
 // ---------------------------------------------------------------- what is registered
 const frame = new FrameBuilder();
@@ -255,7 +257,16 @@ show.stage(PROGRAMS[0]);
 rig.shoot('heap');
 if (query.has('lock')) lock(true);
 const items = frame.list();
-const ready = await kit.ready();
+// On a cold driver, compilation may outlast all the downloads. Count actual
+// settled draws, including shared pipelines, without asking the GPU to wait.
+const arrival = document.querySelector<SVGCircleElement>('#arrival .progress')!;
+const progress = setInterval(() => {
+  let pending = 0;
+  for (const p of kit.pipelines) if (p.pending) pending++;
+  arrival.style.strokeDashoffset = String(100 * pending / Math.max(1, kit.pipelines.length));
+}, 250);
+const ready = await kit.ready().finally(() => clearInterval(progress));
+document.getElementById('arrival')?.remove();
 kit.compiler = compiler;
 if (ready.failed) console.warn(`energybending: ${ready.failed} pipeline(s) failed to build`);
 status.remove();

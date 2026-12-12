@@ -19,6 +19,14 @@ npm run typecheck
 npm test
 ```
 
+In **Dance**, both players run automatically. Slide with A/D or the left and right arrows. W/S
+sprint and slow down. V switches between chase and side views without changing the controls.
+Jump with Space, then tap again to somersault. Hold L or Shift and press Space at the first pulse
+for a backflip or the second for a corkscrew. Release without jumping to spin or morph.
+Jump through the violet rings marked with arrows. Three consecutive rings trigger **Twin Surge**
+for a speed boost, wings and double points on the third ring. With a bot or a second player
+on the same screen, you share the streak and the boost. Online, each player builds their own.
+
 Press any key, click or touch to begin; the front offers a game against the partner, two players on one screen, or a
 room online. `w` changes world, `l` locks the view to the stage, `f` fullscreen, `/` opens the tuning panel. AGENTS.md
 lists every address flag (`?jogo=…`, `?world=…`, `?dress=fire,water`, …).

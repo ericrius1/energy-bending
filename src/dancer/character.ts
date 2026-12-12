@@ -933,8 +933,21 @@ export class Character {
     const u = m ? m.t / m.dur : 1;
     const canAct = !m || u >= 0.36;
 
+    // On the run a jump always wins. Carry a held trick's charge into takeoff so
+    // the high ring is still reachable, even in the first frames of a carve.
+    if (this.rail && this.jumpBuf > 0 && (this.grounded || this.coyote > 0)) {
+      const tier = this.chargeTier;
+      const charge = tier ? this.charge : 0;
+      this.jumpBuf = 0;
+      this.charge = this.chargeTier = 0;
+      this.chargeAction = null;
+      this._releaseSurfCharge('jump', charge, tier);
+      this._prevHoldJump = holdJump; this._prevHoldSpin = holdSpin; this._prevHoldMorph = holdMorph;
+      return;
+    }
+
     // mid-air Space press: immediate forward somersault with aerial lift!
-    if (!this.grounded && this.coyote <= 0 && this.jumpBuf > 0 && this.airJumps > 0 && canAct) {
+    if (!this.grounded && this.coyote <= 0 && this.jumpBuf > 0 && this.airJumps > 0 && (canAct || this.rail)) {
       this.charge = 0; this.chargeTier = 0; this.chargeAction = null;
       this.jumpBuf = 0; this.airJumps--; this.fastFalling = false;
       this.v[1] = P.airJumpV;
@@ -1426,7 +1439,8 @@ export class Character {
       const st = R.steer(this, it);
       const want = st.target != null ? clamp((st.target - this.railL) * 2.6, -R.slide, R.slide) : clamp(st.lat, -1, 1) * R.slide;
       // (quick to start, quicker to stop: a slide ends a hand's breadth after the key is let go)
-      const kL = 1 - Math.exp(-h * (Math.abs(want) > Math.abs(this.railLv) ? 12 : 17) * (this.grounded ? 1 : 0.75));
+      const rate = st.target != null ? 12 : want * this.railLv < 0 ? 32 : want === 0 ? 29 : 18;
+      const kL = 1 - Math.exp(-h * rate * (this.grounded ? 1 : 0.9));
       this.railLv += (want - this.railLv) * kL;
       this.railL += this.railLv * h;
       // (the track's sides: a soft stop, the speed across taken away, never a bounce)

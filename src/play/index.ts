@@ -195,7 +195,7 @@ export async function startJogo(app: PlayApp, mode: string, opts: { joined?: Joi
     // each seat walks on its own world's ground (the gates': a dancer crossing a gate stands on the far world's floor,
     // not the main view's), as ?play's dancers do
     worldOf: (d) => app.worldOf(gates.worldOf(d)),
-    // only 2-player local ('same') splits the keyboard; in partner/online modes arrows orbit the 3D camera
+    // Only same-screen play splits the keyboard. Solo arrows steer on the track.
     allowSplit: mode === 'same',
   });
   escapeToFront();
@@ -320,7 +320,9 @@ export async function startJogo(app: PlayApp, mode: string, opts: { joined?: Joi
   // ---------------------------------------------------------------- the jogo's light and its parts
   const glows = new Glows();
   const draw = new GlowDraw(kit, glows);
-  draw.declare(app.main.scene, () => true);
+  // Compose the run's hoops, wings and trails over the water like the dancers' light.
+  // In the opaque pass a reflection can erase the lower half of a hoop.
+  draw.declare(surfEnabled && !side ? app.main.glow : app.main.scene, () => true);
   const water = show.kinds.find((k) => k.id === 'water' || k.id === 'ice') as WaterPasses | undefined;
   const plasma = show.kinds.find((k) => k.id === 'plasma') as PlasmaPasses | undefined;
   const ripple = (x: number, z: number, s: number, r: number) => { (world() as unknown as { ripple?: (x: number, z: number, s: number, r: number) => void }).ripple?.(x, z, s, r); };
@@ -746,6 +748,8 @@ export async function startJogo(app: PlayApp, mode: string, opts: { joined?: Joi
       score: surf?.score,
       combo: surf?.combo,
       rings: surf?.ringsCleared,
+      chain: surf?.track ? surf.chain : undefined,
+      surge: !!surf?.surge,
       surfEvents: surf?.events,
       dev: devOf(sourceName(mySeat)) ?? guessDev(),
       tutorialActive: !!tutorial?.active(),
@@ -778,7 +782,7 @@ export async function startJogo(app: PlayApp, mode: string, opts: { joined?: Joi
         dt: f.dt,
         root: [root0[0], root0[1], root0[2]],
         partner: root1 ? [root1[0], root1[1], root1[2]] : null,
-        camMoved: !!it && (Math.abs(it.camX) > 0.08 || Math.abs(it.camY) > 0.08 || Math.abs(it.camZoom ?? 0) > 0.01 || !!it.camReset),
+        camMoved: !rc?.rail && !!it && (Math.abs(it.camX) > 0.08 || Math.abs(it.camY) > 0.08 || Math.abs(it.camZoom ?? 0) > 0.01 || !!it.camReset),
         viewToggled,
         jumped, dashed, dodged, moves, exchanged, caughtOrFlung: false, powered: false, formedOrMerged,
       }, devOf(sourceName(mySeat)) ?? guessDev());
@@ -821,9 +825,10 @@ export async function startJogo(app: PlayApp, mode: string, opts: { joined?: Joi
   // ---------------------------------------------------------------- the runner (runner.ts): in open 3D the dance runs
   // round its world's loop; V swaps the view behind the pair and the side view (the 2D lock stays &lock's)
   if (surfEnabled && !side) {
+    const runners = seatCtl.map(c => c?.character ?? null);
     runner = new Runner({
       frame, rig, world,
-      chars: () => [seatCtl[0]?.character ?? null, seatCtl[1]?.character ?? null],
+      chars: () => runners,
       bpm: () => room.state?.music.bpm ?? RULES.BPM,
       surf,
       on: () => rig.mode !== 'locked' && !travelling,

@@ -338,6 +338,10 @@ export const HUD_KIT_CSS = `
   .eb-kit-kbd { font-size: 8px; padding: 1px 4px; }
   .eb-kit-dial-status { font-size: 10px; }
 }
+@media (max-width: 360px) {
+  .eb-kit-action { font-size: 8px; letter-spacing: 0; }
+  .eb-kit-kbd { font-size: 7.5px; padding-inline: 2px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .eb-kit-action[data-state="active"]::after { animation: none; opacity: 1; }
   .eb-kit-beat-halo { display: none; }
@@ -352,7 +356,7 @@ const DOCK_KEYS: Record<Dev, Record<KitAction, string>> = {
   solo:  { carve: 'A D', flip: 'Space', spin: 'Click', morph: 'Shift', form: 'E', fuse: 'F' },
   left:  { carve: 'A D', flip: 'Space', spin: 'L', morph: 'Shift', form: 'E', fuse: 'F' },
   right: { carve: '← →', flip: "'", spin: '/', morph: 'R-Shift', form: 'Enter', fuse: 'Ctrl' },
-  pad:   { carve: 'Stick', flip: 'A', spin: 'Y', morph: 'RT', form: 'LT', fuse: 'Hold Y' },
+  pad:   { carve: 'Stick', flip: 'A', spin: 'X', morph: 'RT', form: 'LT', fuse: 'Hold Y' },
   touch: { carve: 'Stick', flip: 'Jump', spin: 'Spin', morph: 'Dodge', form: 'Form', fuse: 'Merge' },
 };
 

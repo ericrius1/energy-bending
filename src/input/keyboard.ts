@@ -194,6 +194,7 @@ export class KeyboardSource implements IntentSource {
     if (free && this.opts.camArrows && this.layout === 'solo') {
       const ax = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
       const ay = (this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('ArrowDown') ? 1 : 0);
+      o.runX = ax; o.runZ = ay;
       if (ax) o.camX += ax * 0.85;
       if (ay) o.camY += ay * 0.65;
     }

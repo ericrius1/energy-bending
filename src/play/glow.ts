@@ -37,6 +37,10 @@ export class Glows {
   }
   /** a glow at p (radius r, m) facing the camera */
   dot(p: V3, r: number, col: RGB, I = 1, shape: Shape = 'soft') { this.put(p, p, r, col, I, SHAPE[shape]); }
+  /** An upright ring. The second endpoint stores its horizontal normal and animation phase. */
+  hoop(p: V3, dir: readonly [number, number], phase: number, r: number, col: RGB, intensity: number) {
+    this.put(p, [dir[0], phase, dir[1]], r, col, intensity, 16);
+  }
   /** a capsule of light from a to b */
   seg(a: V3, b: V3, r: number, col: RGB, I = 1, shape: Shape = 'soft') { this.put(a, b, r, col, I, SHAPE[shape]); }
   /** a disc or ring lying on the floor round p */

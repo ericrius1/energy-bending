@@ -32,7 +32,7 @@ export const DANCE_KEYS: Record<Dev, Record<DanceAction, string>> = {
   solo: { move: 'W A S D', jump: 'Space', crouch: 'C', strike: 'Click', kick: 'R-Click', spin: 'L', dodge: 'Shift', form: 'E', merge: 'F', build: 'G' },
   left: { move: 'W A S D', jump: 'Space', crouch: 'C', strike: 'J', kick: 'K', spin: 'L', dodge: 'Shift', form: 'E', merge: 'F', build: 'G' },
   right: { move: '← ↑ ↓ →', jump: "'", crouch: ';', strike: ',', kick: '.', spin: '/', dodge: 'R-Shift', form: 'Enter', merge: 'R-Ctrl', build: '\\' },
-  pad: { move: 'left stick', jump: 'A', crouch: 'stick ↓', strike: 'X', kick: 'B', spin: 'LB / RB', dodge: 'RT', form: 'LT', merge: 'hold Y', build: 'D-pad ↑' },
+  pad: { move: 'left stick', jump: 'A', crouch: 'stick ↓', strike: 'X', kick: 'B', spin: 'Y', dodge: 'RT', form: 'LT', merge: 'hold Y', build: 'D-pad ↑' },
   touch: { move: 'left thumb', jump: 'jump', crouch: 'stick ↓', strike: 'strike', kick: 'kick', spin: 'spin', dodge: 'dodge', form: 'form', merge: 'merge', build: 'build' },
 };
 const DANCE_ALSO: Partial<Record<Dev, Partial<Record<DanceAction, string>>>> = {
@@ -118,7 +118,7 @@ function renderLegendBody(devTab: string, game: HelpGame, matters: string[], loc
     section('Move'),
     row(locked ? 'Move (2D)' : game === 'dance' ? 'Slide across · W S sprint / ease' : 'Move (3D)', devs.map((d) => {
       // (the dance runs by itself in open 3D: src/play/runner.ts; the keys slide it across the track)
-      if (game === 'dance' && !locked && (d === 'solo' || d === 'left')) return pairKbd('A D', '← →');
+      if (game === 'dance' && !locked && d === 'solo') return pairKbd('A D', '← →');
       if (d === 'solo' || d === 'left') return kbd(locked ? 'A D' : 'W A S D');
       if (d === 'right') return kbd(locked ? '← →' : '← ↑ ↓ →');
       return kbd(KEYS[d].move);
@@ -187,7 +187,8 @@ function renderLegendBody(devTab: string, game: HelpGame, matters: string[], loc
   const tabs = TABS.map(([id, label]) => `<button type="button" class="dh-tab${id === devTab ? ' on' : ''}" data-tab="${id}">${label}</button>`).join('');
   const tip = game === 'duel'
     ? 'Catch, swing & fling on the beat to fill flow, then cast powers. Two-finger swipe or Alt+drag orbits on trackpads.'
-    : 'You run by yourselves: slide into the glowing Flow Rings, jump the high ones, cut across your partner’s wake for Steam Boosts, hold Click/Shift to charge cyclones & morphs, and hold F at 100% Harmony to Fuse!';
+    : locked ? 'Trade moves on the beat and build Harmony with your partner.'
+    : 'Slide into the rings. Hold spin or morph, then jump at the first pulse for a backflip or the second for a corkscrew. Jump again in the air to somersault.';
 
   return `<div class="dh-card">`
     + `<div class="dh-head"><div class="dh-title"><span>Controls</span>${modeSwitch}${viewPill}${tutPill}</div><button type="button" class="dh-close" aria-label="close">×</button></div>`

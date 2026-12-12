@@ -6,6 +6,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Track, trackFor } from '../track';
+import { Runner, runInput, type RunnerCtx } from '../runner';
+import { KeyboardSource } from '../../input/keyboard';
+import { Glows } from '../glow';
+import { SurfEngine } from '../surf';
 import { LOOPS } from '../loops';
 import { Character, type Rail } from '../../dancer/character';
 import { makeIntent, type Intent } from '../../input/intent';
@@ -116,5 +120,109 @@ describe('a body on the track', () => {
     step(c, 90, { railTarget: -1, railPush: 3 });
     assert.ok(Math.abs(c.railL + 1) < 0.1, `on its line: ${c.railL.toFixed(2)}`);
     assert.ok(c.railSp > 9, `pushing to catch up: ${c.railSp.toFixed(2)} m/s`);
+  });
+});
+
+describe('runner controls and team surge', () => {
+  const T = trackFor('pool')!;
+  it('starts both players on the loop before the first input', () => {
+    for (const id of Object.keys(LOOPS)) {
+      const chars = [0, 1].map(seat => new Character({ seat, x: seat ? 2 : -2, z: 0 }));
+      for (const c of chars) c.enableSurf(true);
+      const run = new Runner({
+        on: () => true, chars: () => chars, world: () => ({ id }), bpm: () => 120,
+        frame: { tick() {} }, rig: {}, surf: null,
+      } as unknown as RunnerCtx);
+      for (const c of chars) {
+        const pos = run.track!.project(c.root[0], c.root[2]);
+        assert.ok(Math.abs(pos.s) < 1 && Math.abs(pos.l) <= 1.1);
+        assert.ok(c.rail);
+      }
+    }
+  });
+
+  it('maps right to screen right, arrows to full speed, and ignores camera drag', () => {
+    const keys = new KeyboardSource('solo', { camArrows: true });
+    keys.mode = 'free';
+    for (const key of ['KeyD', 'ArrowRight', 'KeyA', 'ArrowLeft', 'KeyW', 'ArrowUp']) {
+      keys.keyDown(key);
+      const { lat, push } = runInput(keys.update());
+      keys.keyUp(key);
+      const sprint = key === 'KeyW' || key === 'ArrowUp';
+      assert.ok(lat === (sprint ? 0 : key === 'KeyD' || key === 'ArrowRight' ? -1 : 1));
+      assert.equal(push, sprint ? 1 : 0);
+    }
+    assert.ok(runInput({ ...makeIntent(), camX: 1 }).lat === 0);
+  });
+
+  it('reverses within two frames at 30 or 60 Hz and releases within 20 cm', () => {
+    for (const fps of [30, 60]) {
+      const c = runner(T);
+      step(c, fps, {}, 1 / fps);
+      step(c, Math.floor(fps / 5), { moveX: 1 }, 1 / fps);
+      const l = c.railL;
+      step(c, 2, { moveX: -1 }, 1 / fps);
+      assert.ok(c.railLv < 0 && c.railL < l + 0.05);
+      const release = c.railL;
+      step(c, fps, {}, 1 / fps);
+      assert.ok(Math.abs(c.railL - release) < 0.2);
+    }
+  });
+
+  it('launches from a held charge immediately and spends it only once', () => {
+    for (const [frames, name] of [[20, 'backflip'], [40, 'corkscrew']] as const) {
+      const c = runner(T);
+      step(c, 30);
+      step(c, frames, { spinHeld: true });
+      step(c, 1, { spinHeld: true, jump: true, jumpHeld: true });
+      assert.equal(c.move?.name, name);
+      assert.ok(!c.grounded && c.v[1] > 0);
+      assert.equal(c.chargeAction, null);
+      step(c, 2, { spinHeld: true });
+      step(c, 1, { jump: true });
+      assert.equal(c.move?.name, 'somersault');
+      assert.equal(c.charge, 0);
+    }
+  });
+
+  it('moves past missed rings when the only local controller is in seat 1', () => {
+    const surf = new SurfEngine({ world: () => 'pool', groundAt: () => 0, glows: new Glows() });
+    surf.setTrack(T);
+    const c = runner(T);
+    const seats = [{ seat: 0, c: null, el: 'fire', raw: [] }, { seat: 1, c, el: 'water', raw: [] }] as const;
+    surf.update(1 / 60, seats);
+    const ring = surf.activeRing!;
+    const [x, z] = T.point(ring.s! + 2, 0);
+    c.root = [x, 0, z];
+    surf.update(1 / 60, seats);
+    assert.equal(surf.missed, 1);
+    assert.notEqual(surf.activeRing!.id, ring.id);
+  });
+
+  it('shares a three-ring streak, resets on a miss and boosts both runners', () => {
+    const glows = new Glows();
+    const surf = new SurfEngine({ world: () => 'pool', groundAt: () => 0, glows });
+    surf.setTrack(T);
+    const a = runner(T), b = runner(T);
+    const seats = [{ seat: 0, c: a, el: 'fire', raw: [] }, { seat: 1, c: b, el: 'water', raw: [] }] as const;
+    surf.update(1 / 60, seats);
+    assert.equal(Array.from({ length: glows.count }, (_, i) => glows.data[i * 12 + 11]).filter(x => x === 16).length, 4);
+    function take(who: Character | null) {
+      const r = surf.activeRing!;
+      for (const c of [a,b]) {
+        const [x,z] = T.point(r.s! + (who === c ? 0 : who ? -2 : 2), r.l);
+        c.root = [x, r.at[1] - 0.9, z];
+      }
+      glows.clear();
+      surf.update(1 / 60, seats);
+    }
+    take(a); take(b);
+    assert.equal(surf.chain, 2);
+    take(null);
+    assert.equal(surf.chain, 0);
+    take(b); take(a); take(b);
+    assert.ok(surf.surge > 0 && a.boostSpeed > 5 && b.boostSpeed > 5);
+    assert.equal(surf.chain, 0);
+    assert.ok(glows.data.every(Number.isFinite));
   });
 });

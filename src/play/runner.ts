@@ -63,6 +63,15 @@ export interface RunnerCtx {
 /** the world the runner runs in when asked for one without a loop (the geode's hall: the dance goes out to the pool) */
 export const runWorld = (asked: string) => (LOOPS[asked] ? asked : 'pool');
 
+// The track's positive lateral axis points outwards. In chase view the camera's right
+// is forward × up, towards the inside. Use the lane axes even on a bend or mid-swing.
+// Arrows are virtual camera axes in solo play. Ignore drags and the pad's look stick.
+export function runInput(it: Intent) {
+  if (it.railTarget != null) return { lat: 0, push: it.railPush ?? 0, target: it.railTarget };
+  const x = it.moveX || it.runX || 0, z = it.moveZ || it.runZ || 0;
+  return { lat: -x, push: z };
+}
+
 export class Runner {
   track: Track | null = null;
   view: RunView = 'chase';
@@ -71,8 +80,7 @@ export class Runner {
   private trackWorld = '';
   /** the camera's place on the track (s unwrapped, l), its height, the view's blend (0 chase … 1 side) */
   private cs = 0; private cl = 0; private cy = 0; private blend = 0; private camInit = false;
-  /** the camera's frame this frame (the steering reads the stick through it) */
-  private camF: [number, number] = [0, 1];
+  private rush = 0;
   readonly rail: Rail;
 
   constructor(private ctx: RunnerCtx) {
@@ -82,15 +90,18 @@ export class Runner {
       get half() { return self.track?.half ?? RUN.half; },
       get speed() { return clamp((ctx.bpm() / 60) * RUN.perBeat, RUN.min, RUN.max); },
       slide: RUN.slide,
-      steer: (c, it) => self.steer(c, it),
+      steer: (_, it) => runInput(it),
       respawn: (c) => self.respawn(c),
     };
+    // The world's stage spawns may be ten metres inside the loop. Start on the
+    // first straight before the first input, so nobody spends the intro off camera.
+    this.sync(true);
     ctx.frame.tick('travel', () => this.sync(), 'runner: the track for this world, the bodies on it');
     ctx.frame.tick('camera', (f: FrameCtx) => this.camera(f.dt), 'runner: the chase or the side camera');
   }
 
   /** the loop for the world shown (laid once per world), and every body on it while the runner is on */
-  private sync() {
+  private sync(opening = false) {
     const on = this.ctx.on(), w = this.ctx.world();
     if (on && w.id !== this.trackWorld) {
       this.trackWorld = w.id;
@@ -99,8 +110,20 @@ export class Runner {
       if (this.track) console.info(`runner: ${w.id} loop, mean radius ${this.track.R.toFixed(2)} m, lap ${this.track.length.toFixed(1)} m`);
       else console.info(`runner: ${w.id} has no loop`);
     }
-    for (const c of this.ctx.chars()) if (c) c.rail = on && this.track ? this.rail : null;
-    if (on) this.regroup();
+    const chars = this.ctx.chars();
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (!c) continue;
+      c.rail = on && this.track ? this.rail : null;
+      if (opening && c.rail && this.track) {
+        // In an online room the local controller can play either seat.
+        const s = i ? -0.55 : 0;
+        const [x, z] = this.track.point(s, i ? 1 : -1);
+        c.reset(x, undefined, z);
+        c.yaw = c.surfHeading = this.track.frame(s).yaw;
+      }
+    }
+    if (on) this.regroup(chars);
     this.ctx.surf?.setTrack(on ? this.track : null);
   }
 
@@ -110,27 +133,9 @@ export class Runner {
     showCamToast(this.view === 'side' ? 'Side view · V to run behind them' : 'Behind the runners · V for the side view');
   }
 
-  /** the stick, as the view shows it: across the track and along it */
-  private steer(c: Character, it: Intent): { lat: number; push: number; target?: number } {
-    if (it.railTarget != null) return { lat: 0, push: it.railPush ?? 0, target: it.railTarget };
-    const T = this.track;
-    if (!T) return { lat: 0, push: 0 };
-    // (the arrow keys give the camera's look rate in open 3D: on the track they steer as A D W S do)
-    const mx = Math.abs(it.moveX) > 0.05 ? it.moveX : clamp(it.camX, -1, 1);
-    const mz = Math.abs(it.moveZ) > 0.05 ? it.moveZ : clamp(it.camY / 0.65, -1, 1);
-    const F = T.at(c.root[0], c.root[2]);
-    const cf = this.camF, cr: [number, number] = [cf[1], -cf[0]];
-    const wx = cr[0] * mx + cf[0] * mz, wz = cr[1] * mx + cf[1] * mz;
-    return { lat: wx * F.r[0] + wz * F.r[1], push: wx * F.f[0] + wz * F.f[1] };
-  }
-
-  /** the other way: the keys (moveX, moveZ) that slide body c across (+ right) and push it along, in this view */
-  stickFor(c: Character, lat: number, push = 0): { moveX: number; moveZ: number } {
-    const T = this.track;
-    if (!T) return { moveX: lat, moveZ: push };
-    const F = T.at(c.root[0], c.root[2]), cf = this.camF, cr: [number, number] = [cf[1], -cf[0]];
-    const wx = F.r[0] * lat + F.f[0] * push, wz = F.r[1] * lat + F.f[1] * push;
-    return { moveX: wx * cr[0] + wz * cr[1], moveZ: wx * cf[0] + wz * cf[1] };
+  /** Inverse of runInput for the capture driver. Keep muscle memory across view switches. */
+  stickFor(_c: Character, lat: number, push = 0) {
+    return { moveX: -lat, moveZ: push };
   }
 
   /** a body re-forms beside the other one (the partner beside the player, the player where it stands), in its own lane */
@@ -143,8 +148,8 @@ export class Runner {
   }
 
   /** a partner left far behind (or far ahead: a re-form, a stumble) re-forms beside the player */
-  private regroup() {
-    const T = this.track, [a, b] = this.ctx.chars();
+  private regroup([a, b]: readonly (Character | null)[]) {
+    const T = this.track;
     if (!T || !a || !b || a.reformT >= 0 || b.reformT >= 0) return;
     const sa = T.project(a.root[0], a.root[2], this.cs).s, sb = T.project(b.root[0], b.root[2], sa).s;
     if (Math.abs(sa - sb) > 16) b.spawn();
@@ -154,20 +159,28 @@ export class Runner {
     const rig = this.ctx.rig, T = this.track;
     this.toggled = false;
     if (!this.ctx.on() || !T) { if (this.camInit) { rig.pose = null; this.camInit = false; } return; }
-    const cs = this.ctx.chars().filter((c): c is Character => !!c);
-    if (!cs.length) return;
+    const cs = this.ctx.chars();
+    let lift = 0;
     // where the pair is on the track (the player weighed more)
     let s = 0, l = 0, y = 0, wsum = 0;
     cs.forEach((c, i) => {
+      if (!c) return;
+      lift = Math.max(lift, c.root[1] - c.groundY);
       const w = i === 0 ? 0.62 : 0.38, p = T.project(c.root[0], c.root[2], this.cs);
       const g = c.groundY ?? c.root[1];
       s += p.s * w; l += p.l * w; y += (g + Math.max(0, c.root[1] - g) * 0.35) * w; wsum += w;
     });
+    if (!wsum) return;
+    const speed = cs[0]?.railSp ?? 0;
+    const surge = clamp((speed - this.rail.speed) / 3.5, 0, 1);
+    this.rush += (surge - this.rush) * (1 - Math.exp(-dt * 4));
     s /= wsum; l /= wsum; y /= wsum;
     if (!this.camInit) { this.cs = s; this.cl = l; this.cy = y; this.blend = this.view === 'side' ? 1 : 0; this.camInit = true; }
     this.cs += (s - this.cs) * (1 - Math.exp(-dt * 12));
     this.cl += (l * 0.55 - this.cl) * (1 - Math.exp(-dt * 2.5));
-    this.cy += (y - this.cy) * (1 - Math.exp(-dt * 4));
+    // Follow the higher dancer early enough to keep a double jump inside the side frame.
+    y += Math.max(0, lift - 0.6) * 0.32;
+    this.cy += (y - this.cy) * (1 - Math.exp(-dt * 6));
     const want = this.view === 'side' ? 1 : 0;
     const step = dt / RUN.swing;
     this.blend = want > this.blend ? Math.min(want, this.blend + step) : Math.max(want, this.blend - step);
@@ -182,7 +195,7 @@ export class Runner {
     const chaseAng = Math.atan2(ex - px, ez - pz), chaseDist = Math.hypot(ex - px, ez - pz);
     // side: out past the loop, looking in across it at the pair (the world's middle behind them: the mirrors, the
     // temple's island; from inside the loop a mirror stood between the eye and the pair now and then), a little ahead.
-    // Running anticlockwise, the pair crosses the screen left to right
+    // The outer lane is nearest the eye in this view
     const out: [number, number] = [F.p[0] - T.cx, F.p[1] - T.cz];
     const ol = Math.hypot(out[0], out[1]) || 1;
     const sideAng = Math.atan2(out[0] / ol, out[1] / ol);
@@ -197,8 +210,7 @@ export class Runner {
     const tx = ax - eye[0], tz = az - eye[2], tl = Math.hypot(tx, tz) || 1;
     const past = 4.0 * (1 - b);
     const look: V3 = [ax + (tx / tl) * past, lookY - 0.25 * (1 - b), az + (tz / tl) * past];
-    rig.pose = { eye, look, fov: C.fov + (S.fov - C.fov) * b };
-    this.camF = [tx / tl, tz / tl];
+    rig.pose = { eye, look, fov: C.fov + (S.fov - C.fov) * b + this.rush * 4 };
   }
 }
 

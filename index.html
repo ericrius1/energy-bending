@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>Energy Bending - phone-fluidity</title>
+    <title>Energy Bending</title>
     <meta name="description" content="A dance game for two on WebGPU: bodies of fire, water, ice, plasma and gems play a capoeira-like jogo and walk between worlds through live gates." />
     <meta name="theme-color" content="#0b0906" />
     <meta name="color-scheme" content="dark" />
@@ -59,6 +59,16 @@
         animation: eb-pulse 3.2s ease-in-out infinite; transition: opacity 0.9s; }
       body.ready::before { opacity: 0; animation: none; }
       @keyframes eb-pulse { 0%, 100% { opacity: 0.15; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.04); } }
+      #arrival { position: fixed; inset: 0; z-index: 4; display: grid; justify-items: center; align-content: center;
+        gap: 14px; color: var(--eb-cream); pointer-events: none; font: 400 clamp(28px,5.4vw,50px)/1 var(--eb-display);
+        background: radial-gradient(ellipse at 33% 42%, #71351435, transparent 43%), radial-gradient(ellipse at 67% 58%, #137b8930, transparent 44%); }
+      #arrival svg { width: clamp(76px,21vmin,145px); overflow: visible; }
+      #arrival .pair { transform-origin: 50% 50%; animation: eb-orbit 5s linear infinite; }
+      #arrival .progress { transition: stroke-dashoffset .3s linear; }
+      #arrival small { font: 700 11px/1.6 var(--eb-body); color: var(--eb-parchment); text-transform: uppercase; letter-spacing: .2em; }
+      @keyframes eb-orbit { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #arrival .pair, body::before { animation: none; } }
+      #status:not(:empty) + #arrival, body.ready #arrival { display: none; }
       /* the status line only ever speaks to say WebGPU is missing (main.ts) */
       #status { position: fixed; left: 16px; bottom: 12px; margin: 0; color: var(--eb-parchment); font: 14px var(--eb-body); max-width: calc(100vw - 32px); z-index: 2; }
       #status:empty { display: none; }
@@ -343,5 +353,24 @@
   <body>
     <canvas id="stage" aria-label="Two dancers made of matter. Press any key or tap to dance with them; drag to turn the camera."></canvas>
     <p id="status"></p>
+    <div id="arrival">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="56" stroke="#e8c68e45" fill="none"/>
+        <circle class="progress" cx="60" cy="60" r="56" stroke="#ffd68a" stroke-width="1.6" fill="none"
+          transform="rotate(-90 60 60)" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+        <g class="pair" color="#ff974c">
+          <g id="wisp">
+            <path d="M18 68C8 17 82 -13 105 51C76 12 29 26 31 58C32 74 20 76 18 68Z" fill="currentColor" opacity=".94"/>
+            <path d="M21 49Q46 -6 94 33M39 63Q40 31 74 33" fill="none" stroke="#fff0c8" stroke-linecap="round"/>
+            <circle cx="25" cy="63" r="3.5" fill="#fff7cf"/>
+            <circle cx="36" cy="70" r="1.6" fill="currentColor"/>
+          </g>
+          <use href="#wisp" transform="rotate(180 60 60)" color="#74e3fb"/>
+        </g>
+        <path d="M60 45Q61 59 71 60Q61 61 60 75Q59 61 49 60Q59 59 60 45" fill="#ffe4a1"/>
+      </svg>
+      <span>Energy Bending</span>
+      <small>Loading worlds</small>
+    </div>
   </body>
 </html>

@@ -61,6 +61,9 @@ export interface Intent {
    *  middle) and how much quicker or slower than the cruise (-1 … 1) */
   railTarget?: number;
   railPush?: number;
+  /** Solo arrow keys, independent of mouse and stick camera motion. */
+  runX?: number;
+  runZ?: number;
 }
 
 export interface PinchState { on: boolean; conf: number; ratio: number; fine?: boolean }
@@ -92,6 +95,8 @@ export function mergeIntents(a: Intent, b: Intent): Intent {
   const o = makeIntent();
   const big = (x: number, y: number) => (Math.abs(x) >= Math.abs(y) ? x : y);
   for (const k of AXES) o[k] = big(a[k] || 0, b[k] || 0);
+  if (a.runX || b.runX) o.runX = big(a.runX || 0, b.runX || 0);
+  if (a.runZ || b.runZ) o.runZ = big(a.runZ || 0, b.runZ || 0);
   if (a.camZoom || b.camZoom) o.camZoom = (a.camZoom || 0) + (b.camZoom || 0);
   for (const k of [...EDGES, ...HELDS]) o[k] = !!(a[k] || b[k]);
   const src = b.aimActive && !a.aimActive ? b : a;

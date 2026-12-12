@@ -50,6 +50,18 @@ fn reachOf(shape: u32) -> f32 {
   if (ii >= look.count || (f32(ii) >= look.skipLo && f32(ii) < look.skipHi)) { return o; }
   let g = glows[ii];
   let kind = u32(g.c.w + 0.5);
+  // One plane per hoop. Keep UVs in its own frame so the enamel and the moving
+  // inlay stay attached when seen from the side or passing overhead.
+  if (kind == 16u) {
+    let uv = CORNERS[vi] * 1.16;
+    let across = vec3f(-g.b.z, 0.0, g.b.x);
+    let wp = g.a.xyz + (uv.x * across + vec3f(0.0, uv.y, 0.0)) * g.a.w;
+    o.pos = frame.viewProj * vec4f(wp, 1.0);
+    o.dist = dot(wp - frame.camPos, frame.camFwd);
+    o.at = vec4f(uv, g.b.y, 7.0);
+    o.col = vec4f(g.c.rgb, g.b.w);
+    return o;
+  }
   // (a petal or a leaf is shape 4 or 5; one lying across the floor keeps its length's direction, its width level)
   let petal = kind >= 8u;
   let shape = select(kind & 3u, 4u + (kind & 1u) + (kind & 2u), petal);
@@ -105,11 +117,28 @@ fn petalW(t: f32, leaf: bool) -> f32 {
 
 @fragment fn fs(i: GOut) -> @location(0) vec4f {
   let shape = u32(i.at.w + 0.5);
-  let along = clamp(i.at.x, 0.0, i.at.z);
+  let along = clamp(i.at.x, 0.0, max(0.0, i.at.z));
   let q = vec2f(i.at.x - along, i.at.y);
   let d = length(q);
   // (the edge's width on screen, in radii: taken here, in uniform control flow)
   let aa = max(fwidth(i.at.y), 0.015);
+  let radius = length(i.at.xy);
+  let edge = max(0.004, fwidth(radius) * 0.6);
+  if (shape == 7u) {
+    let e = abs(radius - 0.955);
+    if (e > 0.20) { return vec4f(0.0, 0.0, 0.0, 1e5); }
+    let angle = atan2(i.at.y, i.at.x);
+    let phase = i.at.z;
+    let pulse = sin(angle * 3.0 - phase) * 0.5 + 0.5;
+    let core = 1.0 - smoothstep(0.012, 0.026 + edge, e);
+    let rim = 1.0 - smoothstep(0.003, 0.010 + edge, abs(radius - 1.055));
+    let scallop = 0.84 + 0.052 * cos(angle * 8.0 + phase);
+    let lace = 1.0 - smoothstep(0.004, 0.013 + edge, abs(radius - scallop));
+    let gold = vec3f(1.95, 1.14, 0.32);
+    let light = mix(i.col.rgb, gold, pulse * 0.62) * (core * 1.6 + exp(-20.0 * e) * 0.48)
+      + gold * rim * (0.24 + 0.67 * pulse) + i.col.rgb * lace * (0.92 - 0.55 * pulse);
+    return vec4f(light * i.col.a * min(1.0, 0.032 / edge), 1e5);
+  }
   var v = 0.0;
   if (shape >= 4u) {
     // a petal or a leaf: its body in its colour, brighter toward the tip where the sun catches it; a gold rim, a gold

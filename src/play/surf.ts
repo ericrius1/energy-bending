@@ -150,6 +150,9 @@ export class SurfEngine {
   combo = 1;
   comboT = 0;
   ringsCleared = 0;
+  chain = 0;
+  surge = 0;
+  private surgeStart = false;
   reactions = 0;
   unisons = 0;
   tricks = 0;
@@ -203,6 +206,8 @@ export class SurfEngine {
     const w = this.ctx.world();
     if (w !== this.worldId || !this.rings.length) {
       this.worldId = w;
+      this.chain = this.surge = 0;
+      this.fx.length = 0;
       if (this.track) {
         const T = this.track, N = Math.max(5, Math.round(T.length / 9));
         this.rings = [];
@@ -257,7 +262,10 @@ export class SurfEngine {
       if (v.life <= 0) this.vortexes.splice(i, 1);
     }
 
-    // process each surfer
+    this.surge = Math.max(0, this.surge - dt);
+    this.surgeStart = false;
+    // Only the first local controller advances a missed hoop. Online it may be seat 1.
+    let lead = true;
     for (const s of seats) {
       const c = s.c;
       if (!c) continue;
@@ -265,7 +273,14 @@ export class SurfEngine {
       if (c.surfMode && !c.plane && !c.rail) this.guideRim(c, dt);
       this.handleRaw(s.seat, c, s.el, s.raw);
       this.recordWake(s.seat, c, s.el, dt);
-      this.checkRings(s.seat, c, s.el, fused);
+      this.checkRings(s.seat, c, s.el, fused, lead);
+      lead = false;
+    }
+
+    // Every third consecutive ring launches both bodies, whoever took the ring.
+    if (this.surgeStart) {
+      this.surge = 1.55;
+      for (const { c } of seats) c?.giveBoost(5.4, 1.15);
     }
 
     // check wake drafting reactions & partner slipstream
@@ -437,40 +452,41 @@ export class SurfEngine {
     }
   }
 
-  private checkRings(seat: number, c: Character, el: Element, fused: boolean) {
+  private checkRings(seat: number, c: Character, el: Element, fused: boolean, lead: boolean) {
     const px = c.root[0], py = c.root[1] + 0.9, pz = c.root[2];
     const tricking = !!(c.move && TRICK_MOVES.has(c.move.name)) || c.airborne || c.dissolve > 0.25;
 
     // 1. active Harmonic Flow Ring
     const ring = this.rings[this.nextRing];
-    if (ring && this.track && ring.s != null) {
-      // (on the track: through the ring's plane, within its lane, at its height; the player running past one leaves it)
-      const p = this.track.project(px, pz, ring.s), ds = p.s - ring.s;
-      if (seat === 0 && ds > 1.6) {
-        // (one far behind is just where the run began: skipped, not missed)
-        if (ds < 8) { this.missed++; this.comboT = Math.min(this.comboT, 1.2); }
-        this.passRing(this.nextRing);
-        return;
-      }
-    }
     if (ring) {
-      const dh = Math.hypot(px - ring.at[0], pz - ring.at[2]);
       const dv = Math.abs(py - ring.at[1]);
-      let through = dh <= ring.radius + 0.55 && dv <= ring.radius + 0.45;
+      let through: boolean;
       if (this.track && ring.s != null) {
-        const p = this.track.project(px, pz, ring.s);
-        through = Math.abs(p.s - ring.s) < 0.8 && Math.abs(p.l - (ring.l ?? 0)) < 1.0 && (ring.high ? py > ring.at[1] - 0.85 : dv <= ring.radius + 0.3);
+        const p = this.track.project(px, pz, ring.s), ds = p.s - ring.s;
+        if (lead && ds > 1.6) {
+          // A ring well behind the start is skipped without breaking a chain.
+          if (ds < 8) { this.missed++; this.chain = 0; this.comboT = Math.min(this.comboT, 1.2); }
+          this.passRing(this.nextRing);
+          return;
+        }
+        through = Math.abs(ds) < 0.8 && Math.abs(p.l - (ring.l ?? 0)) < 1.0 && (ring.high ? py > ring.at[1] - 0.85 : dv <= ring.radius + 0.3);
+      } else {
+        through = Math.hypot(px - ring.at[0], pz - ring.at[2]) <= ring.radius + 0.55 && dv <= ring.radius + 0.45;
       }
       if (through) {
         this.ringsCleared++;
+        if (this.track && ++this.chain === 3) {
+          this.surgeStart = true;
+          this.chain = 0;
+        }
         this.combo = Math.min(12, this.combo + 1);
         this.comboT = 6.2;
         const mult = (tricking ? 2 : 1) * (fused ? 2 : 1);
-        const pts = 140 * mult * this.combo;
+        const pts = (this.surgeStart ? 280 : 140) * mult * this.combo;
         this.score += pts;
         c.giveBoost(tricking ? 3.2 : 2.3, tricking ? 0.9 : 0.65);
         this.ctx.award?.(seat, tricking ? 20 : 14, tricking ? 15 : 10, pts * 0.25);
-        this.ctx.sfx?.('move', ring.at, { move: 'ring', element: el === 'gems' ? 'ice' : el, count: this.combo, perfect: tricking, vel: 0.88 });
+        this.ctx.sfx?.('move', ring.at, { move: 'ring', element: el === 'gems' ? 'ice' : el, count: this.combo, perfect: this.surgeStart || tricking, vel: this.surgeStart ? 1 : 0.88 });
         this.ctx.ripple?.(ring.at[0], ring.at[2], 0.8, 0.85);
         const at: V3 = [ring.at[0], ring.at[1], ring.at[2]];
         const burstCol = tricking ? WHITE_GOLD : mixRGB(COLOURS[el], GOLD, 0.55);
@@ -483,7 +499,7 @@ export class SurfEngine {
             this.ctx.glows.dot([at[0] + Math.cos(a) * rr, at[1] + Math.sin(a * 1.7) * rr * 0.55, at[2] + Math.sin(a) * rr], 0.032, j % 2 ? GOLD : COLOURS[el], 1.5 * k, 'spark');
           }
         });
-        const mvLabel = c.move && TRICK_NAMES[c.move.name] ? `${TRICK_NAMES[c.move.name]} RING` : tricking ? 'AERIAL FLOW RING' : 'FLOW RING';
+        const mvLabel = this.surgeStart ? 'TWIN SURGE' : c.move && TRICK_NAMES[c.move.name] ? `${TRICK_NAMES[c.move.name]} RING` : tricking ? 'AERIAL FLOW RING' : 'FLOW RING';
         this.events.push({
           k: 'ring', seat, label: `${mvLabel} ×${this.combo}`, sub: `+${pts}`,
           gold: true, points: pts, combo: this.combo, at, el,
@@ -606,42 +622,25 @@ export class SurfEngine {
       const r = this.rings[idx];
       const active = step === 0;
       const intensity = active ? 1.75 : step === 1 ? 0.62 : step === 2 ? 0.3 : 0.16;
-      const segs = active ? 24 : 16;
-      // orient the ring perpendicular to its circuit tangent dir
       const rx = -r.dir[1], rz = r.dir[0];
-      const spin = this.t * (active ? 1.5 : 0.6);
-      const colMain = active ? GOLD : TEAL_HI;
-      const colAlt = active ? TEAL_HI : GOLD;
-
-      let prev: V3 | null = null;
-      const rad = r.radius * (active ? 1 + 0.045 * Math.sin(this.t * 4.5) : 0.92);
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * TAU + spin;
-        const ca = Math.cos(a) * rad, sa = Math.sin(a) * rad;
-        const pt: V3 = [r.at[0] + rx * ca, r.at[1] + sa, r.at[2] + rz * ca];
-        if (prev) {
-          const blend = 0.5 + 0.5 * Math.sin(a * 2 + this.t * 3);
-          G.seg(prev, pt, active ? 0.056 : 0.026, mixRGB(colMain, colAlt, blend * 0.45), intensity, 'soft');
-        }
-        prev = pt;
-      }
+      const rad = r.radius * (active ? 1 + 0.035 * Math.sin(this.t * 4.5) : 0.92);
+      const tint: RGB = r.high ? [1.32, 0.55, 2.4] : TEAL_HI;
+      G.hoop(r.at, r.dir, this.t * (active ? 3 : 1), rad, tint, intensity);
 
       if (active) {
-        // radiant counter-rotating inner filigree halo so the active Flow Ring is unmistakable from across the arena
-        let prevIn: V3 | null = null;
-        const radIn = rad * 0.82;
-        for (let i = 0; i <= 18; i++) {
-          const a = (i / 18) * TAU - spin * 1.4;
-          const ca = Math.cos(a) * radIn, sa = Math.sin(a) * radIn;
-          const pt: V3 = [r.at[0] + rx * ca, r.at[1] + sa, r.at[2] + rz * ca];
-          if (prevIn) G.seg(prevIn, pt, 0.028, i % 2 ? WHITE_GOLD : TEAL_HI, 1.25, 'soft');
-          prevIn = pt;
+        // Rising chevrons mark a jump even without colour vision.
+        if (r.high) for (let j = 0; j < 2; j++) {
+          const h = r.at[1] - 0.25 + j * 0.27 + Math.sin(this.t * 6) * 0.08;
+          for (const sign of [-1, 1]) {
+            G.seg([r.at[0] + sign * rx * 0.24, h, r.at[2] + sign * rz * 0.24],
+              [r.at[0], h + 0.16, r.at[2]], 0.033, WHITE_GOLD, 1.3);
+          }
         }
         // counter-rotating sparkling motes & floor light pool beneath the active Flow Ring
         for (let m = 0; m < 8; m++) {
           const a = (m / 8) * TAU - this.t * 2.2;
           const ca = Math.cos(a) * (rad * 1.12), sa = Math.sin(a) * (rad * 1.12);
-          G.dot([r.at[0] + rx * ca, r.at[1] + sa, r.at[2] + rz * ca], 0.055, m % 2 ? WHITE_GOLD : TEAL_HI, 1.85, 'spark');
+          G.dot([r.at[0] + rx * ca, r.at[1] + sa, r.at[2] + rz * ca], 0.055, m % 2 ? WHITE_GOLD : tint, 1.85, 'spark');
         }
         const gy = this.ctx.groundAt(r.at[0], r.at[2]);
         G.flat([r.at[0], gy + 0.04, r.at[2]], rad * 1.05, GOLD, 0.78 + 0.24 * Math.sin(this.t * 4), 'ring');
@@ -665,16 +664,7 @@ export class SurfEngine {
     for (const v of this.vortexes) {
       const fade = clamp((v.life ?? 0) / 1.5, 0, 1);
       const col = mixRGB(COLOURS[v.el ?? 'fire'], WHITE_GOLD, 0.35);
-      const rx = -v.dir[1], rz = v.dir[0];
-      const segs = 16;
-      let prev: V3 | null = null;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * TAU - this.t * 4.5;
-        const ca = Math.cos(a) * v.radius, sa = Math.sin(a) * v.radius;
-        const pt: V3 = [v.at[0] + rx * ca, v.at[1] + sa, v.at[2] + rz * ca];
-        if (prev) G.seg(prev, pt, 0.028, col, 1.3 * fade, 'soft');
-        prev = pt;
-      }
+      G.hoop(v.at, v.dir, -this.t * 5, v.radius, col, 1.1 * fade);
       G.dot(v.at, 0.14, WHITE_GOLD, 0.75 * fade, 'spark');
     }
   }
@@ -700,6 +690,25 @@ export class SurfEngine {
   private drawSurferFx(c: Character, el: Element) {
     const G = this.ctx.glows;
     const col = COLOURS[el];
+    if (this.surge > 0 && c.rail) {
+      // Swept fans hinge at the shoulders. Stagger the feathers tip to root as they fold.
+      const a = c.surfHeading, fx = Math.sin(a), fz = Math.cos(a);
+      const age = 1.55 - this.surge;
+      for (let j = 0; j < 7; j++) {
+        const u = j / 6;
+        const open = clamp((age - u * 0.09) * 6, 0, 1) * clamp((this.surge - u * 0.14) * 3, 0, 1);
+        if (open <= 0) continue;
+        const span = (1.48 - 0.78 * u) * open;
+        const rise = (0.87 - 1.52 * u + 0.23 * Math.sin(age * 7 - u * 2)) * open;
+        const back = (0.72 + 1.18 * u) * open;
+        for (const side of [-1, 1]) {
+          const base: V3 = [c.root[0] + side * fz * 0.17, c.root[1] + 1.24 - 0.3 * u, c.root[2] - side * fx * 0.17];
+          const tip: V3 = [base[0] + side * fz * span - fx * back, base[1] + rise, base[2] - side * fx * span - fz * back];
+          G.petal(base, tip, 0.105 * open, mixRGB(col, WHITE_GOLD, 0.38 * (1 - u)), 1.05 * open, true);
+          G.dot(tip, 0.038, col, open, 'spark');
+        }
+      }
+    }
     if (c.charge > 0.04) {
       const ch = c.charge;
       const tier = c.chargeTier;

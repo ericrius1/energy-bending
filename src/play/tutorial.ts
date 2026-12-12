@@ -102,7 +102,7 @@ export function stepsFor(game: HelpGame): TutorialStepDef[] {
     {
       id: 'move',
       title: 'Run Together',
-      body: () => 'You run on your own, side by side. Slide across the track with <b>A / D</b> (or the arrows), <b>W</b> to sprint, <b>S</b> to ease off.',
+      body: () => 'You run side by side. Slide left and right to line up with rings. Push forward to sprint or pull back to slow down.',
       keys: (d) => d === 'pad' ? [{ key: 'Left Stick', label: 'Slide' }]
         : d === 'touch' ? [{ key: 'Left Thumb', label: 'Slide' }]
         : [{ key: 'A D', label: 'Slide' }, { key: '← →', label: 'or Arrows' }, { key: 'W S', label: 'Sprint / Ease' }],
@@ -111,7 +111,7 @@ export function stepsFor(game: HelpGame): TutorialStepDef[] {
     {
       id: 'camera',
       title: 'Two Views',
-      body: () => 'Tap <b>V</b> to swing between running behind them and watching from the side. In the side view, <b>W / S</b> slide into and out of the screen.',
+      body: () => 'Switch between chase and side views. The controls stay the same. From the side, sliding left brings you closer and right takes you farther away.',
       keys: (d) => d === 'pad' ? [{ key: 'View', label: 'Behind / Side' }]
         : d === 'touch' ? [{ key: 'Lock', label: 'Behind / Side' }]
         : [{ key: 'V', label: 'Behind / Side' }],
@@ -120,7 +120,7 @@ export function stepsFor(game: HelpGame): TutorialStepDef[] {
     {
       id: 'jump',
       title: 'Jump & Morph',
-      body: () => 'Press <b>Space</b> to leap (again in mid-air to <b>Somersault</b>) through the high rings, or <b>Shift</b> to <b>Dissolve / Hydro-Slip</b>!',
+      body: () => 'Jump through a high ring and jump again in the air for a <b>Somersault</b>. Try morphing to dash through your partner’s wake.',
       keys: (d) => d === 'pad' ? [{ key: 'A', label: 'Jump ×2' }, { key: 'RT', label: 'Element Morph' }]
         : d === 'touch' ? [{ key: 'Jump', label: 'Jump ×2' }, { key: 'Dodge', label: 'Element Morph' }]
         : [{ key: 'Space ×2', label: 'Jump / Somersault' }, { key: 'Shift', label: 'Dissolve / Slip' }],
@@ -129,25 +129,25 @@ export function stepsFor(game: HelpGame): TutorialStepDef[] {
     {
       id: 'attack',
       title: 'Charge Spins & Morph Tricks',
-      body: () => 'Watch the bottom radial ring fill through <b>Tier 1 → Overdrive</b> while holding <b>Click / L</b> for a Cyclone Vortex or <b>Shift</b> for an Elemental Morph!',
-      keys: (d) => d === 'pad' ? [{ key: 'Hold Y', label: 'Cyclone Spin' }, { key: 'Hold RT', label: 'Morph Surge' }]
+      body: () => 'Hold spin or morph and watch the dial fill. Release for a <b>Cyclone</b> or an <b>Elemental Morph</b>. Try two tricks.',
+      keys: (d) => d === 'pad' ? [{ key: 'Hold X', label: 'Cyclone Spin' }, { key: 'Hold RT', label: 'Morph Surge' }]
         : d === 'touch' ? [{ key: 'Hold Spin', label: 'Cyclone Spin' }, { key: 'Hold Dodge', label: 'Morph Surge' }]
         : [{ key: 'Hold Click / L', label: 'Cyclone Spin' }, { key: 'Hold Shift / K', label: 'Morph Surge' }],
       goal: 2,
     },
     {
       id: 'acro',
-      title: 'Chain Acrobatics & Vortexes',
-      body: () => 'Unleash a <b>Spin</b>, <b>Cartwheel</b>, <b>Somersault</b>, or <b>Cyclone</b> while carving — charged Cyclones leave boost rings for your partner!',
-      keys: (d) => d === 'pad' ? [{ key: 'Y / LB', label: 'Spin / Cyclone' }]
-        : d === 'touch' ? [{ key: 'Spin', label: 'Spin / Cyclone' }]
-        : [{ key: 'Click / L', label: 'Spin / Cyclone' }, { key: 'Space ×2', label: 'Somersault' }],
+      title: 'Launch a Flip',
+      body: () => 'Hold spin or morph. Jump at the first pulse for a <b>Backflip</b>, or wait for the second for a <b>Corkscrew</b>.',
+      keys: (d) => d === 'pad' ? [{ key: 'Hold X + A', label: 'Launch' }]
+        : d === 'touch' ? [{ key: 'Hold Spin + Jump', label: 'Launch' }]
+        : [{ key: 'Hold L + Space', label: 'Launch' }],
       goal: 1,
     },
     {
       id: 'flow',
       title: 'Rings, Wakes & Fusion',
-      body: () => 'Run through the glowing <b>Flow Rings</b> and cut across your partner’s wake for <b>Steam Boosts</b> — press <b>E</b> for Form or hold <b>F</b> at 100% Harmony to <b>Fuse</b>!',
+      body: () => 'Clear three rings in a row together for <b>Twin Surge</b>. Jump through violet rings. At full Harmony, hold Fuse to join your partner.',
       keys: (d) => d === 'pad' ? [{ key: 'LT', label: 'Form' }, { key: 'Hold Y', label: 'Fuse' }]
         : d === 'touch' ? [{ key: 'Form', label: 'Form' }, { key: 'Merge', label: 'Fuse' }]
         : [{ key: 'E', label: 'Elemental Form' }, { key: 'Hold F', label: 'Twin-Helix Fusion' }],
